@@ -3,7 +3,19 @@
 Changes to the axis3hub STAC extension are recorded here. Extension versions
 are independent of the reference implementation document version.
 
-## [Unreleased]
+## [0.2.0]
+
+### Changed
+
+- Require nonempty relative paths and checksums on STAC item's assets, plus workspace
+  and layer names on supported vector assets.
+- Keep nested templates outside physical-asset requirements and Collection
+  asset definitions optional. STAC Item property requirements remain unchanged.
+- Add JSON Schema and native PySTAC rejection tests and document migration
+  and Stageout validation after enrichment.
+- Use the new axis3hub-v0.2.0 schema identifier; v0.1.0 remains immutable.
+
+## [0.1.0]
 
 ### Added
 
@@ -35,6 +47,5 @@ are independent of the reference implementation document version.
 - Keep Hub fields optional so historical metadata can omit newer fields.
 - Permit additional metadata alongside core STAC fields and other extensions.
 
-The initial release is planned as `0.1.0`, with tag `axis3hub-v0.1.0`.
-When releasing, rename this section to `0.1.0` with the actual release date
-and add a new empty `Unreleased` section.
+v0.2.0 is prepared locally and is not yet published. On release, record its
+release date and create the immutable `axis3hub-v0.2.0` tag after review.

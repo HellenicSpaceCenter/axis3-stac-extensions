@@ -1,4 +1,4 @@
-"""Acceptance coverage for the axis3hub compatibility schema."""
+"""Acceptance coverage for the axis3hub Item and Collection contract."""
 import json
 from copy import deepcopy
 from pathlib import Path
