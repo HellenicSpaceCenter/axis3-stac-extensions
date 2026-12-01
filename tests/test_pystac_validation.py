@@ -120,3 +120,42 @@ def test_catalogue_item_extension_validates_through_pystac(
         catalogue_item["stac_version"], extension_schema["$id"],
     )
     assert result == extension_schema["$id"]
+
+
+@pytest.mark.parametrize("field", [
+    "hub:relativePath", "hub:checksum", "hub:workspaceName", "hub:layerName",
+])
+@pytest.mark.parametrize("mutation", ["missing", "empty"])
+def test_native_item_rejects_incomplete_asset_metadata(
+    native_item, native_validator, extension_schema, field, mutation
+):
+    asset = native_item.assets["data"]
+    if mutation == "missing":
+        del asset.extra_fields[field]
+    else:
+        asset.extra_fields[field] = ""
+    with pytest.raises(pystac.STACValidationError) as error:
+        native_item.validate(validator=native_validator)
+    assert extension_schema["$id"] in str(error.value)
+
+
+def test_native_collection_asset_metadata_can_be_absent(
+    native_item, native_validator, extension_schema
+):
+    collection = pystac.Collection(
+        id="collection-definition",
+        description="Collection definitions do not describe uploaded Item files",
+        extent=pystac.Extent(
+            pystac.SpatialExtent([[-180, -90, 180, 90]]),
+            pystac.TemporalExtent([[datetime(2026, 1, 1, tzinfo=timezone.utc), None]]),
+        ),
+        license="proprietary",
+        stac_extensions=[extension_schema["$id"]],
+    )
+    collection.add_asset("data", pystac.Asset(
+        href="https://example.org/data.geojson", media_type="application/geo+json",
+    ))
+    collection.extra_fields["item_assets"] = {"data": {
+        "type": "application/geo+json", "title": "Vector output",
+    }}
+    assert extension_schema["$id"] in collection.validate(validator=native_validator)

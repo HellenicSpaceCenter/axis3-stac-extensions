@@ -1,148 +1,151 @@
 # axis3hub STAC extension
 
-The **axis3hub** extension defines existing custom Hub metadata using the
-**hub** field prefix. Field names, values, and metadata locations stay unchanged.
-It supplements core STAC and other declared extensions.
+**axis3hub v0.2.0** formalizes the Hub's mandatory asset metadata in JSON
+Schema. Missing or empty required asset fields fail validation. It supplements
+core STAC and other extensions, retaining the existing `hub:*` field names.
 
-- Version: **0.1.0**
-- [JSON Schema](json-schema/schema.json)
+- [Schema](json-schema/schema.json) — JSON Schema Draft 7
 - [Changelog](CHANGELOG.md)
-- Scope: Item properties, Item/Collection assets, and Collection Item Asset Definitions.
+- [Tests and fixture provenance](tests/README.md)
 
-## Fields
+## Required and optional fields
 
-| Field | Location | Type | Meaning |
-| --- | --- | --- | --- |
-| `hub:processId` | Item properties | string | Hub process/run identifier; UUID and non-UUID forms are supported. |
-| `hub:engineId` | Item properties | string | Engine execution identifier. |
-| `hub:thematicService` | Item properties | string | Thematic service name. |
-| `hub:license` | Item properties | string | Legacy Item license metadata; does not replace standard `license`. |
-| `hub:relativePath` | Asset | string | Relative storage path. |
-| `hub:checksum` | Asset | string | File checksum; the current producer uses SHA-256 hex. |
-| `hub:workspaceName` | Asset | string | GeoServer workspace for a published vector layer. |
-| `hub:layerName` | Asset | string | Published vector layer identifier. |
+| Field | Location | Requirement in v0.2.0 |
+| --- | --- | --- |
+| `hub:processId` | Item `properties` | Optional string; UUID and non-UUID identifiers are supported. |
+| `hub:engineId` | Item `properties` | Optional string. |
+| `hub:thematicService` | Item `properties` | Optional string. |
+| `hub:license` | Item `properties` | Optional legacy string; distinct from standard `license`. |
+| `hub:relativePath` | Each Item asset | Required nonempty string. |
+| `hub:checksum` | Each Item asset | Required nonempty string. |
+| `hub:workspaceName` | Each supported vector Item asset | Required nonempty string. |
+| `hub:layerName` | Each supported vector Item asset | Required nonempty string. |
 
-All eight fields are optional for compatibility with historical metadata. Their
-types are checked when present. Other metadata remains permitted. Inline
-`hub:legend` and `hub:legends` are not defined by this version.
+All four asset-level fields must be nonempty strings when present. Raster,
+thumbnail, and lineage assets do not need workspace/layer metadata.
 
-## Declare the extension
+### Which assets are covered?
 
-Append this schema URL to the Item's top-level `stac_extensions` array, keeping
-all existing entries:
+Every entry directly under an Item's `assets` is treated as a physical asset,
+including data files, thumbnails, and lineage files. Asset fields go directly
+in that asset object, not inside a nested `properties` object.
 
-```text
-https://raw.githubusercontent.com/HellenicSpaceCenter/axis3-stac-extensions/axis3hub-v0.1.0/json-schema/schema.json
-```
+An asset is treated as a vector when either:
 
-For example, this is an Item fragment, not a complete STAC Item:
+- Its media `type` is `application/geo+json`, `application/x-geoparquet`,
+  `application/x-parquet`, or `application/vnd.apache.parquet`.
+- Its `hub:relativePath` ends in `.geojson` or `.parquet` (case-sensitive).
 
-```json
-{
-  "stac_extensions": [
-    "https://stac-extensions.github.io/projection/v2.0.0/schema.json",
-    "https://raw.githubusercontent.com/HellenicSpaceCenter/axis3-stac-extensions/axis3hub-v0.1.0/json-schema/schema.json"
-  ],
-  "properties": {
-    "hub:processId": "process-123",
-    "hub:thematicService": "security"
-  }
-}
-```
+Media type is optional: the path also identifies vectors when `type` is absent
+or generic. These rules cover the supported publication formats, not every
+possible vector format.
 
-The URL identifies the `json-schema/schema.json` file at release tag
-`axis3hub-v0.1.0`. That tag and file must be published and accessible before
-consumers can resolve the URL. Do not substitute the repository's HTML homepage.
-There is one extension declaration for all its fields, not one per field or asset.
-Existing undeclared Items can be checked directly against the schema without
-renaming fields or adding optional metadata.
+| Scope | Behavior |
+| --- | --- |
+| Direct Item assets | Required fields apply to each entry. |
+| Tile/query templates nested inside an asset | No physical-asset fields required on the template. |
+| Standalone templates directly in `Item.assets` | Same required fields as other direct assets. |
+| Collection `assets` and `item_assets` | Hub fields remain optional strings. |
+
+An Item must contain an `assets` object. The schema allows `{}` because it
+constrains asset metadata rather than asset count; the Hub's input validators
+separately reject empty assets. Unrelated properties remain allowed.
+`hub:legend` and `hub:legends` are not defined by this extension.
 
 ## Validate an Item locally
 
-With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed,
-run this from the repository root to create the local `.venv` and install the
-validation and test dependencies from the committed lockfile:
+Use an **enriched Item**, such as output saved after Stageout processing or an
+indexed catalogue Item. The original processor output normally lacks the
+required asset fields and is not expected to pass v0.2.0.
 
-```bash
-uv sync --locked
+1. From this repository, install the locked dependencies:
+
+   ```bash
+   uv sync --locked
+   ```
+
+2. Save this as `validate_item.py`:
+
+   ```python
+   import json
+   import sys
+   from pathlib import Path
+
+   import pystac
+   from pystac.validation import JsonSchemaSTACValidator
+
+   schema = json.loads(Path("json-schema/schema.json").read_text(encoding="utf-8"))
+   document = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+   item = pystac.Item.from_dict(document)
+   validator = JsonSchemaSTACValidator()
+   validator.schema_cache[schema["$id"]] = schema
+   validator.validate_extension(
+       item.to_dict(transform_hrefs=False),
+       pystac.STACObjectType.ITEM,
+       document["stac_version"],
+       schema["$id"],
+   )
+   print(f"PASS: {item.id} complies with axis3hub v0.2.0")
+   ```
+
+3. Replace the path and run:
+
+   ```bash
+   uv run --locked python validate_item.py /absolute/path/to/enriched-item.json
+   ```
+
+A missing required field, empty asset Hub value, or invalid field type raises
+`pystac.STACValidationError`. The script uses the actual local schema through
+PySTAC's cache, so the new release URL need not be published yet. It does not
+modify the Item or resolve catalogue root links. The explicit extension check
+also works before the Item declares v0.2.0; it does not verify its declaration.
+
+This validates **axis3hub only**. For core STAC and all declared extensions, use
+`pystac.validation.validate_dict(document, validator=validator)`; other schemas
+may require network access. Schema validation does not verify asset access,
+checksum format or contents, GeoServer access, or execution-ID correctness.
+Stageout currently generates SHA-256 checksums, but this schema only requires
+a nonempty string.
+
+## Declaration and Stageout integration
+
+v0.2.0 enforces storage metadata on Item assets and publication metadata on
+supported vector assets. Item-level Hub properties and Collection asset
+definitions retain the scope described above.
+
+The schema URL is:
+
+```text
+https://raw.githubusercontent.com/HellenicSpaceCenter/axis3-stac-extensions/axis3hub-v0.2.0/json-schema/schema.json
 ```
 
-Save the following as `validate_item.py` and run it with
-`uv run --locked python validate_item.py`. Use the supplied full catalogue
-example, or replace `item_path` with your own Item file:
+After publication, declare it once in the enriched Item's top-level
+`stac_extensions`, preserving unrelated extension declarations. Do not deploy
+this URL until it resolves to the reviewed schema.
 
-```python
-import json
-from pathlib import Path
+Stageout generates these fields after validating processor output. Runtime
+enforcement therefore requires Stageout to declare v0.2.0 and validate the
+**enriched Item before catalogue registration**. Publishing this schema alone
+does not add that check or deploy changes to Stageout or the processor.
 
-from jsonschema import Draft7Validator
-
-schema = json.loads(Path("json-schema/schema.json").read_text(encoding="utf-8"))
-item_path = Path("tests/fixtures/SS-FR-FD-B_20261001T080122d985Z.json")
-item = json.loads(item_path.read_text(encoding="utf-8"))
-
-Draft7Validator.check_schema(schema)
-validator = Draft7Validator(schema)
-validator.validate(item)  # Raises ValidationError if Hub metadata is invalid.
-print("Item is compatible with the axis3hub schema")
-
-# To adopt the extension, preserve the existing declarations and append its URL.
-extensions = item.setdefault("stac_extensions", [])
-if schema["$id"] not in extensions:
-    extensions.append(schema["$id"])
-validator.validate(item)
-print("Item with the axis3hub declaration also validates")
-```
-
-The example works locally before publication because it reads the schema file.
-Appending the URL alone does not download or apply a schema: the validator above
-explicitly applies the local one. After publication, a STAC validator that resolves
-`stac_extensions` can retrieve the schema through its URL.
-
-This check validates only axis3hub's constraints. Continue validating against
-core STAC and the other extensions separately. It does not download assets,
-verify checksums against file contents, resolve GeoServer layers, or validate
-licenses and authentication. No changes to Hub validators or Stageout are
-required to use the declared extension through their existing STAC flow.
-
-## Validate with PySTAC
-
-The development dependencies include `pystac[validation]`. For a native STAC Item
-before schema publication, use PySTAC's validator with the candidate schema in
-its cache:
-
-```python
-import json
-from pathlib import Path
-
-import pystac
-from pystac.validation import JsonSchemaSTACValidator
-
-schema = json.loads(Path("json-schema/schema.json").read_text(encoding="utf-8"))
-item = pystac.Item.from_file("your-item.json")
-if schema["$id"] not in item.stac_extensions:
-    item.stac_extensions.append(schema["$id"])
-validator = JsonSchemaSTACValidator()
-validator.schema_cache[schema["$id"]] = schema
-item.validate(validator=validator)
-```
-
-This validates core STAC and every declared extension, raising
-`pystac.STACValidationError` for invalid metadata. Other declared extensions may
-require network access. After the release URL is published, `item.validate()`
-can resolve axis3hub normally without the local cache entry.
-
-## Run the tests
+## Test and publish
 
 ```bash
 uv run --locked pytest -q
 ```
 
-Tests validate the full catalogue example, its adoption of the declaration, and
-incorrect Hub field types. See [test design and fixture provenance](tests/README.md)
-for coverage and limitations.
+Tests cover required and empty fields, vector detection, Collection and
+template scopes, and native PySTAC validation. They use local schemas and
+require no catalogue, GeoServer, or published v0.2.0 URL.
 
-Dependencies and pytest settings are defined in `pyproject.toml`; `uv.lock`
-records the resolved versions used locally and in CI. This is a schema project,
-not an installable Python package, so uv manages its environment without
-building or publishing a Python distribution.
+To publish after review:
+
+1. Merge the schema, tests, lockfile, and documentation into the approved release
+   branch and finalize the changelog release entry.
+2. Create and push `axis3hub-v0.2.0` on that approved, tested commit in TFS.
+3. Confirm the mirror pipeline copies the tag to GitHub.
+4. Download the raw schema URL above and compare it with
+   `json-schema/schema.json` at the tag before adopting it in consumers.
+
+A separate GitHub Release entry is optional. Dependencies are managed through
+`pyproject.toml` and `uv.lock`; this repository does not publish a Python package.

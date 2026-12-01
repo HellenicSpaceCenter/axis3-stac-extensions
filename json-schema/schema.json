@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "axis3hub STAC extension",
-  "description": "Hub metadata extension. Field prefix: hub. Compatibility schema for existing metadata.",
+  "description": "Hub metadata extension. Field prefix: hub. Required metadata on STAC Item assets, optional Hub fields on Items and Collection asset definitions.",
   "type": "object",
   "oneOf": [
     {
@@ -13,12 +13,13 @@
           "$ref": "#/definitions/itemProperties"
         },
         "assets": {
-          "$ref": "#/definitions/assets"
+          "$ref": "#/definitions/itemAssets"
         }
       },
       "required": [
         "type",
-        "properties"
+        "properties",
+        "assets"
       ]
     },
     {
@@ -88,7 +89,81 @@
         }
       },
       "additionalProperties": true
+    },
+    "itemAssets": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/itemAsset"
+      }
+    },
+    "itemAsset": {
+      "description": "A physical Item asset. Nested tile/query templates are not separate Item assets.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/asset"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "hub:relativePath": {
+              "type": "string",
+              "minLength": 1
+            },
+            "hub:checksum": {
+              "type": "string",
+              "minLength": 1
+            },
+            "hub:workspaceName": {
+              "type": "string",
+              "minLength": 1
+            },
+            "hub:layerName": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "hub:relativePath",
+            "hub:checksum"
+          ],
+          "if": {
+            "anyOf": [
+              {
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "application/geo+json",
+                      "application/x-geoparquet",
+                      "application/x-parquet",
+                      "application/vnd.apache.parquet"
+                    ]
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              {
+                "properties": {
+                  "hub:relativePath": {
+                    "pattern": "\\.(geojson|parquet)$"
+                  }
+                },
+                "required": [
+                  "hub:relativePath"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "hub:workspaceName",
+              "hub:layerName"
+            ]
+          }
+        }
+      ]
     }
   },
-  "$id": "https://raw.githubusercontent.com/HellenicSpaceCenter/axis3-stac-extensions/axis3hub-v0.1.0/json-schema/schema.json"
+  "$id": "https://raw.githubusercontent.com/HellenicSpaceCenter/axis3-stac-extensions/axis3hub-v0.2.0/json-schema/schema.json"
 }

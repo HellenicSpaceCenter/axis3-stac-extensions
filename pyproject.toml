@@ -1,7 +1,7 @@
 [project]
 name = "axis3-stac-extensions"
-version = "0.1.0"
-description = "JSON Schema and compatibility tests for the axis3hub STAC extension"
+version = "0.2.0"
+description = "JSON Schema and validation tests for the axis3hub STAC extension"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
