@@ -9,13 +9,8 @@ pool:
   name: Axis3
 
 variables:
-  - group: Github-devops
   - name: APP_NAME
     value: "axis3-stac-extensions"
-  - name: tag
-    value: dev-$(Build.BuildId)
-  - name: IMAGE_REPO
-    value: 'ghcr.io/hellenicspacecenter/axis3-hub-'
 
 stages:
 
@@ -44,10 +39,8 @@ stages:
               echo "Normal commit → continue"
             displayName: "Gate check"
 
-  - stage: BuildAndPush
-    displayName: "Build Docker Image"
+  - stage: Test
+    displayName: "Schema Tests"
+    dependsOn: Gate
     jobs:
-      - template: templates/build-and-push.yaml
-        parameters:
-          image_tag: "$(tag)"
-          push: true
+      - template: templates/unit-test.yml
