@@ -1,0 +1,57 @@
+name: axis3-stac-extensions_Release_Pipeline
+trigger:
+  - main
+
+pool:
+  name: Axis3
+
+variables:
+  - group: Github-devops
+  - name: APP_NAME
+    value: "axis3-stac-extensions"
+
+stages:
+
+  - stage: Gate
+    displayName: "Detect Towncrier Commit"
+    jobs:
+      - job: Detect
+        steps:
+          - checkout: self
+            fetchDepth: 2
+
+          - bash: |
+              MSG=$(git log -1 --pretty=%B)
+              echo "$MSG"
+
+              if echo "$MSG" | grep -q "\[towncrier\]"; then
+                echo "Towncrier commit detected → cancelling pipeline"
+                echo "##vso[build.cancel]"
+                exit 0
+              fi
+
+              echo "Normal commit → continue"
+            displayName: "Gate check"
+
+  - stage: Versioning
+    displayName: "Set Version"
+    dependsOn: Gate
+    jobs:
+      - template: templates/set-version.yml
+
+  # Tests must pass before Towncrier creates the release tag.
+  - stage: Test
+    displayName: "Schema Tests"
+    dependsOn: Versioning
+    jobs:
+      - template: templates/unit-test.yml
+
+  - stage: Towncrier
+    dependsOn:
+      - Versioning
+      - Test
+    condition: succeeded()
+    variables:
+      LIBRARY_TAG: $[ stageDependencies.Versioning.ReadVersion.outputs['SetImageTag.LIBRARY_TAG_OUTPUT'] ]
+    jobs:
+      - template: templates/towncrier-build.yaml

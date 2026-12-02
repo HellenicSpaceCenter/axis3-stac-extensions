@@ -1,0 +1,20 @@
+name: axis3-stac-extensions - PR Check Pipeline
+
+# PR builds are triggered by the build validation branch policy on develop/main.
+trigger: none
+
+pool:
+  name: Axis3
+
+variables:
+  - name: APP_NAME
+    value: "axis3-stac-extensions"
+
+stages:
+  - stage: Check
+    displayName: "PR Checks"
+    jobs:
+      - template: templates/fragment-check.yml
+      - template: templates/unit-test.yml
+        parameters:
+          dependsOnFragmentCheck: true

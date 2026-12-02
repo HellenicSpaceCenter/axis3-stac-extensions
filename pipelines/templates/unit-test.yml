@@ -1,0 +1,39 @@
+parameters:
+  - name: dependsOnFragmentCheck
+    type: boolean
+    default: false
+
+jobs:
+  - job: UnitTests
+    displayName: "Schema Tests"
+    ${{ if eq(parameters.dependsOnFragmentCheck, true) }}:
+      dependsOn: FragmentCheck
+    condition: succeeded()
+
+    steps:
+      - checkout: self
+        clean: true
+
+      # --- Install uv ---
+      - script: |
+          wget -qO- https://astral.sh/uv/install.sh | sh
+        displayName: "Install uv"
+
+      # --- Run schema tests ---
+      - script: |
+          set -e
+          source $HOME/.local/bin/env
+          uv sync --locked --python 3.12
+          mkdir -p report
+          uv run --locked pytest -q \
+            --junitxml=$(System.DefaultWorkingDirectory)/report/test-results.xml
+        displayName: "Run schema tests"
+
+      # --- Publish test results ---
+      - task: PublishTestResults@2
+        displayName: "Publish Test Results"
+        condition: succeededOrFailed()
+        inputs:
+          testResultsFormat: "JUnit"
+          testResultsFiles: "$(System.DefaultWorkingDirectory)/report/test-results.xml"
+          failTaskOnFailedTests: true

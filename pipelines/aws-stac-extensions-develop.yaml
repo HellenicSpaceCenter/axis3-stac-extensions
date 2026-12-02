@@ -1,0 +1,46 @@
+name: axis3-stac-extensions - Develop Pipeline
+
+trigger:
+  branches:
+    include:
+      - develop
+
+pool:
+  name: Axis3
+
+variables:
+  - name: APP_NAME
+    value: "axis3-stac-extensions"
+
+stages:
+
+  - stage: Gate
+    displayName: "Detect Towncrier Commit"
+
+    jobs:
+      - job: Detect
+        steps:
+
+          - checkout: self
+            fetchDepth: 2
+
+          - bash: |
+              echo "Checking changes..."
+
+              MSG=$(git log -1 --pretty=%B)
+              echo "$MSG"
+
+              if echo "$MSG" | grep -q "\[towncrier\]"; then
+                echo "Towncrier commit detected → cancelling pipeline"
+                echo "##vso[build.cancel]"
+                exit 0
+              fi
+
+              echo "Normal commit → continue"
+            displayName: "Gate check"
+
+  - stage: Test
+    displayName: "Schema Tests"
+    dependsOn: Gate
+    jobs:
+      - template: templates/unit-test.yml
