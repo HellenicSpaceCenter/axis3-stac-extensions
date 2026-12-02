@@ -1,3 +1,16 @@
+## [v0.2.1] - 2026-12-02
+
+### Feature
+
+- Added the unit tests stage in all the pipleines (#added-unit_tests)
+- Added the pipleines SDLC feature (#pipleines-sdlc)
+
+### Misc
+
+- Add fragment in order to check that the pr_check pipeline is working as expected. 
+  Keep the locked development dependencies synchronized so Azure schema tests can install and run successfully. (#fragment-check)
+
+
 # Changelog
 
 Changes to the axis3hub STAC extension are recorded here. Extension versions
